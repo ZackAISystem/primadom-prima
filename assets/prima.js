@@ -5700,19 +5700,19 @@ async function send() {
   state.pendingSearchContext =
     null;
 
+  // Runtime context is transport data, not an NLP decision. The Worker
+  // validates it after conversation authorization and Luna decides whether
+  // the current message needs it. Do not gate context on English phrasing.
+  const activeVerifiedContext =
+    state.searchContext?.version === "SearchContextV1" &&
+    state.searchContext?.language === "en" &&
+    ["project", "district", "developer"].includes(state.searchContext?.entity_type)
+      ? state.searchContext
+      : null;
   const searchContextForTurn =
-    pendingSearchContext ||
-    (
-      state.searchContext &&
-      (
-        shouldCarrySearchContext(value) ||
-        /\b(?:first|second|third)\s+(?:one|project|developer|district|area|option)\b/i.test(
-          String(value || "")
-        )
-      )
-        ? state.searchContext
-        : null
-    );
+    pendingSearchContext?.version === "SearchContextV1"
+      ? pendingSearchContext
+      : activeVerifiedContext;
 
   // D6_RETURN_PREVIOUS_SEARCH_V1
   const d6ReturnPreviousSearchRequested =
