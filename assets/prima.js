@@ -541,10 +541,15 @@ async function postJson(
   }
 
   if (!response.ok) {
-    throw new Error(
+    const requestError = new Error(
       data?.error ||
       `HTTP ${response.status}`
     );
+    // Preserve the Worker error contract without changing successful responses.
+    requestError.status = response.status;
+    requestError.code = typeof data?.error === "string" ? data.error : null;
+    requestError.retryable = data?.retryable === true;
+    throw requestError;
   }
 
   return data;
@@ -5966,6 +5971,12 @@ async function send() {
       );
 
     } catch (d5TransportError) {
+      // A checkpoint conflict is an authoritative Worker refusal. Never
+      // show a D5 fallback as if the client's preferences were persisted.
+      if (d5TransportError?.status === 409 &&
+          d5TransportError?.code === "semantic_checkpoint_unavailable") {
+        throw d5TransportError;
+      }
       // Never invent search results and never bypass the
       // conversation request when it is available.
       const verifiedD5 = d5GeoPromise
@@ -7603,7 +7614,10 @@ async function send() {
     assistant
       .message
       .textContent =
-        "I couldn't reach Prima right now. Please try again.";
+        error?.status === 409 &&
+        error?.code === "semantic_checkpoint_unavailable"
+          ? "I couldn't safely save your updated preferences, so I stopped the search. Please try again."
+          : "I couldn't reach Prima right now. Please try again.";
   } finally {
     setBusy(
       false
