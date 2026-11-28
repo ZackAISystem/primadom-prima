@@ -1,3 +1,32 @@
+
+/* PRIMA_BRIDGE_OBSERVABILITY_R22434 — opt-in, local console only. */
+function __primaBridgeTraceR22434(stage, payload) {
+  try {
+    if (typeof window === 'undefined' || window.__PRIMA_TECHNICAL_TRACE_V1__ !== true) return;
+    const x = payload && typeof payload === 'object' ? payload : {};
+    const event = {
+      version: 'PRIMA_BRIDGE_OBSERVABILITY_R22434',
+      stage: String(stage).slice(0,64),
+      ts: Date.now(),
+      source: String(x.source || '').slice(0,60),
+      phase: String(x.phase || '').slice(0,32),
+      request_id: String(x.request_id || '').slice(0,90),
+      turn_id: String(x.turn_id || '').slice(0,90),
+      tool: String(x.tool || '').slice(0,40),
+      version_name: String(x.version || '').slice(0,50),
+      state: String(x.state || '').slice(0,32),
+      result_count: Number.isFinite(Number(x.result_count)) ? Number(x.result_count) : null,
+      result_slugs: Array.isArray(x.results) ? x.results.slice(0,10).map(z=>String(z?.slug || '').slice(0,110)) : [],
+      http_status: Number.isInteger(x.http_status) ? x.http_status : null,
+      duration_ms: Number.isFinite(x.duration_ms) ? x.duration_ms : null,
+      filter_keys: x.filters && typeof x.filters==='object' ? Object.keys(x.filters).slice(0,30).filter(k=>/^[a-z][a-z0-9_]{0,39}$/i.test(k)) : []
+    };
+    const buf = window.__PRIMA_BRIDGE_TRACE_EVENTS_V1__ ||= [];
+    buf.push(event); if (buf.length>500) buf.shift();
+    console.info('PRIMA_BRIDGE_TRACE', JSON.stringify(event));
+  } catch (_) { /* tracing cannot alter search behavior */ }
+}
+
 /* Prima embedded presentation controls; no change to dialog or Worker. */
 const PRIMA_EMBED_CONTROL_V1 =
   window.self !== window.top &&
@@ -193,6 +222,7 @@ function ensureSearchBridgeFrame() {
 async function runPrimaProjectSearchBridge(
   request
 ) {
+  __primaBridgeTraceR22434("bridge_request", {source:"prima.js",tool:request?.tool,version:request?.version,phase:"initial",filters:request?.filters});
   const frame =
     await ensureSearchBridgeFrame();
 
@@ -235,6 +265,7 @@ async function runPrimaProjectSearchBridge(
           onMessage
         );
 
+        __primaBridgeTraceR22434("bridge_settle", {source:"prima.js",request_id:requestId,version:value?.version,state:value?.state,results:value?.results,result_count:value?.result_count,filters:value?.filters});
         fn(value);
       };
 
@@ -511,6 +542,8 @@ async function postJson(
   path,
   body
 ) {
+  const __primaTraceStartR22434 = Date.now();
+  if(path === "/api/prima/message") __primaBridgeTraceR22434("worker_wire_request", {source:"prima.js",phase:body?.turn?.phase,turn_id:body?.turn?.turn_id,version:body?.search_context?.version,results:body?.search_context?.results,result_count:body?.search_context?.result_count,filters:body?.search_context?.filters});
   const response =
     await fetch(
       `${API_BASE}${path}`,
@@ -552,6 +585,7 @@ async function postJson(
     throw requestError;
   }
 
+  if(path === "/api/prima/message") __primaBridgeTraceR22434("worker_wire_response", {source:"prima.js",phase:data?.turn?.phase,turn_id:data?.turn?.turn_id,version:data?.version,state:data?.response_type,http_status:response.status,duration_ms:Date.now()-__primaTraceStartR22434});
   return data;
 }
 
